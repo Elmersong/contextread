@@ -1,0 +1,58 @@
+{
+  "name": "contextread-desktop",
+  "version": "1.0.0",
+  "description": "ContextRead 实景英语阅读桌面版",
+  "main": "main.cjs",
+  "private": true,
+  "scripts": {
+    "prepare-runtime": "node prepare.mjs",
+    "start": "electron .",
+    "dist:win": "node prepare.mjs && electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^36.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.contextread.desktop",
+    "productName": "ContextRead",
+    "directories": {
+      "output": "release"
+    },
+    "asar": true,
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime",
+        "to": "runtime"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ContextRead 实景英语阅读"
+    },
+    "portable": {
+      "artifactName": "ContextRead-Portable-${version}.exe"
+    }
+  }
+}

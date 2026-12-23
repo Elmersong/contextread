@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ContextRead MVP</title>
+  <style>
+    :root { --bg: #f8fafc; --surface: #fff; --ink: #0f172a; --muted: #64748b; --border: #e2e8f0; --accent: #1d4ed8; --ok: #047857; --warn: #be123c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; }
+    header { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-family: Georgia, serif; font-size: 20px; font-weight: 700; }
+    main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 64px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+    .hidden { display: none !important; }
+    button { cursor: pointer; border-radius: 8px; border: 1px solid var(--border); padding: 9px 16px; font-size: 14px; font-weight: 500; background: #fff; color: var(--ink); }
+    button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.ok { background: var(--ok); color: #fff; border-color: var(--ok); }
+    input[type="text"], textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 15px; font-family: inherit; }
+    .grid-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 16px; }
+    .word-btn { text-align: left; padding: 12px; background: #fff; border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+    .word-btn.selected { border-color: var(--warn); background: #fff1f2; }
+    .split { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
+    @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+    .chat-box { height: 480px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 16px 0; }
+    .bubble { max-width: 86%; padding: 12px 16px; border-radius: 12px; font-size: 15.5px; line-height: 1.75; }
+    .bubble.coach { align-self: flex-start; background: #f8fafc; border: 1px solid var(--border); font-family: Georgia, serif; }
+    .bubble.user { align-self: flex-end; background: var(--ink); color: #fff; }
+    .tok { cursor: pointer; border-radius: 2px; }
+    .tok:hover { background: rgba(29, 78, 216, 0.12); }
+    .tok.target { border-bottom: 1px dashed rgba(100, 116, 139, 0.75); }
+    .book { max-width: 66ch; margin: 0 auto; font-family: Georgia, serif; font-size: 19px; line-height: 1.9; color: #1e293b; }
+    .progress-bar { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .progress-fill { height: 100%; background: var(--accent); transition: width 0.25s; }
+    .muted { color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">ContextRead</div>
+    <div id="header-actions" style="display:flex;gap:10px;align-items:center;">
+      <button id="btn-home">新章节</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Import -->
+    <section id="view-import" class="card">
+      <h2 style="margin-top:0;">导入英文原文章节</h2>
+      <p class="muted">粘贴章节标题与英文正文，spaCy 将自动词形还原并剔除专有名词与 800 基础高频词。</p>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:16px;">
+        <input id="inp-title" type="text" placeholder="章节标题，例如 Chapter 1" />
+        <textarea id="inp-content" rows="12" placeholder="粘贴一章完整的英文正文..."></textarea>
+        <div><button id="btn-import" class="primary">进入 60 秒扫雷</button></div>
+      </div>
+    </section>
+
+    <!-- Stage A: Minesweeper -->
+    <section id="view-minesweeper" class="card hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div>
+          <h2 style="margin:0;">60 秒章节扫雷</h2>
+          <p class="muted" style="margin:4px 0 0;">只点击你不认识的词，未点击默认掌握概率 85%。</p>
+        </div>
+        <div style="display:flex;gap:12px;align-items:center;">
+          <strong id="timer-display" style="font-variant-numeric:tabular-nums;">00:60</strong>
+          <button id="btn-submit-mine" class="primary">提交扫雷，挑出 Top 12</button>
+        </div>
+      </div>
+      <div id="word-grid" class="grid-words"></div>
+    </section>
+
+    <!-- Stage B: Preheating Chat -->
+    <section id="view-chat" class="hidden">
+      <div class="card" style="margin-bottom:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <strong id="progress-text">本章障碍词已扫清 0 / 0</strong>
+            <div class="progress-bar" style="width:280px;"><div id="progress-fill" class="progress-fill" style="width:0%"></div></div>
+          </div>
+          <button id="btn-go-read" class="ok hidden">准备好了，去读本章</button>
+        </div>
+      </div>
+      <div class="split">
+        <div class="card">
+          <div id="chat-messages" class="chat-box"></div>
+          <form id="chat-form" style="display:flex;gap:8px;margin-top:12px;">
+            <button type="button" id="btn-mic">语音说话</button>
+            <input id="chat-input" type="text" placeholder="用英文自然接话..." />
+            <button type="submit" class="primary">发送</button>
+          </form>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:16px;">
+          <div class="card">
+            <div class="muted">语境点词释义</div>
+            <div id="chat-lookup-box" style="margin-top:8px;" class="muted">点击气泡中任意词弹出语境中文释义。</div>
+          </div>
+          <div class="card">
+            <div class="muted" style="margin-bottom:8px;">本章目标词进度</div>
+            <div id="target-list" style="display:flex;flex-direction:column;gap:6px;font-size:14px;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stage C: Clean Reader -->
+    <section id="view-read" class="hidden">
+      <div class="split">
+        <div class="card">
+          <article class="book">
+            <h1 id="read-title" style="margin-top:0;"></h1>
+            <div id="read-content"></div>
+          </article>
+          <div style="max-width:66ch;margin:40px auto 0;border-top:1px solid var(--border);padding-top:24px;">
+            <h3 style="margin-top:0;">本章已读完</h3>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button class="primary" data-feel="smooth">很顺畅</button>
+              <button data-feel="bumpy">有点卡</button>
+              <button data-feel="hard">太难了</button>
+            </div>
+            <div id="finish-report" style="margin-top:16px;"></div>
+          </div>
+        </div>
+        <div class="card" style="height:fit-content;position:sticky;top:80px;">
+          <div class="muted">阅读查词（自动回流至下一章）</div>
+          <div id="read-lookup-box" style="margin-top:10px;" class="muted">原文不做任何高亮。点击任意英文词即可查义。</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = { chapterId: null, clicked: new Set(), targets: [], timer: null, seconds: 60 };
+    const $ = (id) => document.getElementById(id);
+    const views = ["view-import", "view-minesweeper", "view-chat", "view-read"];
+    function showView(id) { views.forEach((v) => $(v).classList.toggle("hidden", v !== id)); }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, { headers: { "Content-Type": "application/json" }, ...opts });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "请求失败");
+      return data;
+    }
+
+    function tokenizeInto(container, text, targetSet, onClickWord) {
+      const re = /([A-Za-z]+(?:['’-][A-Za-z]+)?)|([^A-Za-z]+)/g;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        if (!m[1]) {
+          container.appendChild(document.createTextNode(m[0]));
+        } else {
+          const span = document.createElement("span");
+          span.textContent = m[0];
+          const lower = m[0].toLowerCase();
+          const isTarget = targetSet && [...targetSet].some((l) => lower === l || (l.length >= 4 && lower.startsWith(l.slice(0, -1))));
+          span.className = isTarget ? "tok target" : "tok";
+          span.onclick = () => onClickWord(m[0], text);
+          container.appendChild(span);
+        }
+      }
+    }
+
+    function playTts(text) {
+      const audio = new Audio(`/api/tts?text=${encodeURIComponent(text)}`);
+      audio.play().catch(() => {});
+    }
+
+    function renderChat(data) {
+      state.targets = data.targets || [];
+      const p = data.progress;
+      $("progress-text").textContent = `本章障碍词已扫清 ${p.cleared_count} / ${p.total_count}`;
+      $("progress-fill").style.width = `${Math.round(p.clearance_ratio * 100)}%`;
+      $("btn-go-read").classList.toggle("hidden", !p.ready_to_read);
+
+      const tSet = new Set(state.targets.map((t) => t.lemma));
+      const box = $("chat-messages");
+      box.textContent = "";
+      (data.turns || []).forEach((turn) => {
+        const div = document.createElement("div");
+        div.className = `bubble ${turn.role}`;
+        if (turn.role === "coach") {
+          tokenizeInto(div, turn.content, tSet, async (word, sentence) => {
+            $("chat-lookup-box").textContent = `正在查询 ${word}...`;
+            const res = await api("/api/chat/lookup", {
+              method: "POST",
+              body: JSON.stringify({ chapter_id: state.chapterId, word, sentence }),
+            });
+            $("chat-lookup-box").textContent = `${res.definition.word} (${res.definition.pos})：${res.definition.meaning_zh} — ${res.definition.nuance_zh}`;
+            renderChat({ turns: data.turns, targets: res.targets, progress: res.progress });
+          });
+        } else {
+          div.textContent = turn.content;
+        }
+        box.appendChild(div);
+      });
+      box.scrollTop = box.scrollHeight;
+
+      const list = $("target-list");
+      list.textContent = "";
+      state.targets.forEach((t) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;justify-content:space-between;border-bottom:1px solid #f1f5f9;padding-bottom:4px;";
+        row.textContent = `${t.lemma} · ${t.cluster_tag}  (Lv.${t.level} / ${Math.round(t.prob * 100)}%)`;
+        list.appendChild(row);
+      });
+
+      const last = (data.turns || []).at(-1);
+      if (last && last.role === "coach") playTts(last.content);
+    }
+
+    $("btn-home").onclick = () => showView("view-import");
+
+    $("btn-import").onclick = async () => {
+      const title = $("inp-title").value.trim();
+      const content = $("inp-content").value.trim();
+      const data = await api("/api/chapters/import", { method: "POST", body: JSON.stringify({ title, content }) });
+      state.chapterId = data.chapter_id;
+      state.clicked.clear();
+      const grid = $("word-grid");
+      grid.textContent = "";
+      data.candidates.forEach((c) => {
+        const btn = document.createElement("button");
+        btn.className = "word-btn";
+        btn.textContent = `${c.lemma} (×${c.freq})`;
+        btn.onclick = () => {
+          if (state.clicked.has(c.lemma)) { state.clicked.delete(c.lemma); btn.classList.remove("selected"); }
+          else { state.clicked.add(c.lemma); btn.classList.add("selected"); }
+        };
+        grid.appendChild(btn);
+      });
+      state.seconds = 60;
+      clearInterval(state.timer);
+      state.timer = setInterval(() => {
+        state.seconds = Math.max(0, state.seconds - 1);
+        $("timer-display").textContent = `00:${String(state.seconds).padStart(2, "0")}`;
+      }, 1000);
+      showView("view-minesweeper");
+    };
+
+    $("btn-submit-mine").onclick = async () => {
+      clearInterval(state.timer);
+      await api(`/api/chapters/${state.chapterId}/minesweeper`, {
+        method: "POST",
+        body: JSON.stringify({ clicked_lemmas: [...state.clicked] }),
+      });
+      showView("view-chat");
+      const chatData = await api("/api/chat/start", { method: "POST", body: JSON.stringify({ chapter_id: state.chapterId }) });
+      renderChat(chatData);
+    };
+
+    $("chat-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $("chat-input").value.trim();
+      if (!msg) return;
+      $("chat-input").value = "";
+      const data = await api("/api/chat/reply", { method: "POST", body: JSON.stringify({ chapter_id: state.chapterId, message: msg }) });
+      renderChat(data);
+    };
+
+    $("btn-mic").onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return;
+      const rec = new SR();
+      rec.lang = "en-US";
+      rec.onresult = (ev) => { $("chat-input").value = ev.results[0][0].transcript; };
+      rec.start();
+    };
+
+    $("btn-go-read").onclick = async () => {
+      const ch = await api(`/api/chapters/${state.chapterId}/read`);
+      $("read-title").textContent = ch.title;
+      const container = $("read-content");
+      container.textContent = "";
+      ch.content.split(/\n+/).filter(Boolean).forEach((para) => {
+        const p = document.createElement("p");
+        tokenizeInto(p, para, null, async (word, sentence) => {
+          $("read-lookup-box").textContent = `正在查询 ${word}...`;
+          const res = await api("/api/read/lookup", {
+            method: "POST",
+            body: JSON.stringify({ chapter_id: state.chapterId, word, sentence }),
+          });
+          $("read-lookup-box").textContent = `${res.definition.word} (${res.definition.pos})：${res.definition.meaning_zh} — ${res.definition.nuance_zh}`;
+        });
+        container.appendChild(p);
+      });
+      $("finish-report").textContent = "";
+      showView("view-read");
+    };
+
+    document.querySelectorAll("[data-feel]").forEach((btn) => {
+      btn.onclick = async () => {
+        const res = await api(`/api/chapters/${state.chapterId}/finish`, {
+          method: "POST",
+          body: JSON.stringify({ feeling: btn.dataset.feel }),
+        });
+        $("finish-report").textContent = `迁移成功 ${res.transferred_words.length} 词，阅读查词回流 ${res.stumbled_words.length} 词。`;
+      };
+    });
+  </script>
+</body>
+</html>

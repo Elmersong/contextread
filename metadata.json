@@ -1,0 +1,10 @@
+{
+  "name": "ContextRead",
+  "description": "60秒章节扫雷 → AI场景对话预热 → 沉浸式原版书阅读的极速闭环英语阅读应用。",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
