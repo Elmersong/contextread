@@ -19,7 +19,7 @@ node -v
 echo.
 echo [2/4] Installing root project dependencies...
 pushd "%~dp0.."
-call npm install
+call npm install --legacy-peer-deps
 if errorlevel 1 (
   echo [ERROR] Root npm install failed. Check your internet connection.
   popd
@@ -41,7 +41,6 @@ if errorlevel 1 (
 
 echo.
 echo [4/4] Building Windows installer and portable .exe...
-call npx --yes electron-builder --version >nul 2>nul
 call node prepare.mjs
 if errorlevel 1 (
   echo [ERROR] Failed to prepare runtime bundle.
@@ -50,7 +49,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-call npx electron-builder --win -c.win.signAndEditExecutable=false
+call npx electron-builder --win --config.win.signAndEditExecutable=false
 if errorlevel 1 (
   echo [ERROR] Windows packaging failed. Please check the error message above.
   popd
