@@ -1,28 +1,27 @@
 @echo off
-chcp 65001 >nul
 setlocal
 
 echo ==================================================
-echo   ContextRead 实景英语阅读 - Windows 一键打包工具
+echo   ContextRead - Windows Desktop .exe Packager
 echo ==================================================
 echo.
 
 where node >nul 2>nul
 if errorlevel 1 (
-  echo [错误] 未检测到 Node.js，请先前往 https://nodejs.org 安装 Node.js 22 LTS 版本。
+  echo [ERROR] Node.js not found. Please install Node.js 22 LTS from https://nodejs.org
   pause
   exit /b 1
 )
 
-echo [1/4] 检查 Node.js 版本...
+echo [1/4] Checking Node.js version...
 node -v
 
 echo.
-echo [2/4] 安装项目基础依赖...
+echo [2/4] Installing root project dependencies...
 pushd "%~dp0.."
 call npm install
 if errorlevel 1 (
-  echo [错误] 项目依赖安装失败，请检查网络连接。
+  echo [ERROR] Root npm install failed. Check your internet connection.
   popd
   pause
   exit /b 1
@@ -30,21 +29,30 @@ if errorlevel 1 (
 popd
 
 echo.
-echo [3/4] 安装 Electron 桌面打包依赖...
+echo [3/4] Installing Electron packager dependencies...
 pushd "%~dp0"
 call npm install
 if errorlevel 1 (
-  echo [错误] Electron 依赖安装失败。如在国内网络较慢，可先设置 ELECTRON_MIRROR 镜像后重试。
+  echo [ERROR] Desktop npm install failed.
   popd
   pause
   exit /b 1
 )
 
 echo.
-echo [4/4] 正在编译并打包 Windows .exe 安装包与便携版...
-call npm run dist:win
+echo [4/4] Building Windows installer and portable .exe...
+call npx --yes electron-builder --version >nul 2>nul
+call node prepare.mjs
 if errorlevel 1 (
-  echo [错误] Windows 打包失败，请查看上方报错信息。
+  echo [ERROR] Failed to prepare runtime bundle.
+  popd
+  pause
+  exit /b 1
+)
+
+call npx electron-builder --win -c.win.signAndEditExecutable=false
+if errorlevel 1 (
+  echo [ERROR] Windows packaging failed. Please check the error message above.
   popd
   pause
   exit /b 1
@@ -52,10 +60,10 @@ if errorlevel 1 (
 
 echo.
 echo ==================================================
-echo   打包完成！安装包已输出到 desktop\release 目录：
-echo   - ContextRead Setup 1.0.0.exe （标准安装版）
-echo   - ContextRead-Portable-1.0.0.exe （免安装便携版）
+echo   SUCCESS! Built files are in desktop\release:
+echo   - ContextRead Setup 1.0.0.exe
+echo   - ContextRead-Portable-1.0.0.exe
 echo ==================================================
-explorer "%~dp0release"
+if exist "%~dp0release" explorer "%~dp0release"
 popd
 pause
